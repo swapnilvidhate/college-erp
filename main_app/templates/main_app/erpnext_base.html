@@ -280,6 +280,120 @@
             }
         });
     </script>
+
+    <section class="erp-chat" aria-label="College ERP AI help">
+        <button class="erp-chat-toggle" id="erp-chat-toggle" type="button" aria-expanded="false" aria-controls="erp-chat-panel">
+            <i class="fas fa-sparkles" aria-hidden="true"></i><span>Ask ERP Assistant</span><span class="erp-chat-notice"></span>
+        </button>
+        <div class="erp-chat-panel" id="erp-chat-panel" hidden>
+            <header class="erp-chat-header">
+                <div class="erp-chat-brand">
+                    <span class="erp-chat-avatar"><i class="fas fa-graduation-cap" aria-hidden="true"></i></span>
+                    <span><strong>Campus Assistant</strong><small><i class="erp-chat-online-dot"></i>
+                        {% if user.user_type == '1' %}Administrator support{% elif user.user_type == '2' %}Staff support{% else %}Student support{% endif %}
+                    </small></span>
+                </div>
+                <div class="erp-chat-actions">
+                    <button type="button" id="erp-chat-clear" aria-label="Start a new chat" title="New chat"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>
+                <button type="button" id="erp-chat-close" aria-label="Close chat">&times;</button>
+                </div>
+            </header>
+            <div class="erp-chat-messages" id="erp-chat-messages" aria-live="polite">
+                <div class="erp-chat-welcome">
+                    <span class="erp-chat-welcome-icon"><i class="fas fa-sparkles" aria-hidden="true"></i></span>
+                    <h3>Namaste, {{ user.first_name|default:'there' }}!</h3>
+                    <p>Main aapke ERP pages aur tasks me guide kar sakta hoon. Aaj kis cheez me help chahiye?</p>
+                </div>
+                <div class="erp-chat-suggestions" aria-label="Suggested questions">
+                    {% if user.user_type == '1' %}
+                    <button type="button">Naya student kaise add karun?</button><button type="button">Course aur subject kahan manage hote hain?</button>
+                    {% elif user.user_type == '2' %}
+                    <button type="button">Attendance kaise mark karun?</button><button type="button">Student result kaise add karun?</button>
+                    {% else %}
+                    <button type="button">Meri attendance kahan milegi?</button><button type="button">Result kaise dekhun?</button>
+                    {% endif %}
+                </div>
+            </div>
+            <form class="erp-chat-form" id="erp-chat-form">
+                {% csrf_token %}
+                <label class="sr-only" for="erp-chat-input">Your question</label>
+                <div class="erp-chat-compose"><input id="erp-chat-input" type="text" maxlength="1200" placeholder="Message Campus Assistant..." autocomplete="off" required>
+                <button type="submit" aria-label="Send message"><i class="fas fa-arrow-up" aria-hidden="true"></i></button></div>
+                <small>AI can make mistakes. Do not share passwords or sensitive information.</small>
+            </form>
+        </div>
+    </section>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const toggle = document.getElementById('erp-chat-toggle');
+            const panel = document.getElementById('erp-chat-panel');
+            const close = document.getElementById('erp-chat-close');
+            const clear = document.getElementById('erp-chat-clear');
+            const form = document.getElementById('erp-chat-form');
+            const input = document.getElementById('erp-chat-input');
+            const messages = document.getElementById('erp-chat-messages');
+            const history = [];
+
+            function setOpen(open) {
+                panel.hidden = !open;
+                toggle.setAttribute('aria-expanded', String(open));
+                if (open) input.focus();
+            }
+            toggle.addEventListener('click', function () { setOpen(panel.hidden); });
+            close.addEventListener('click', function () { setOpen(false); });
+
+            document.querySelectorAll('.erp-chat-suggestions button').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    input.value = button.textContent.trim();
+                    form.requestSubmit();
+                });
+            });
+            clear.addEventListener('click', function () {
+                history.length = 0;
+                messages.innerHTML = '<div class="erp-chat-welcome"><span class="erp-chat-welcome-icon"><i class="fas fa-sparkles" aria-hidden="true"></i></span><h3>New conversation</h3><p>Apna sawal likhein, main guide karunga.</p></div>';
+            });
+
+            function addBubble(text, who) {
+                const bubble = document.createElement('p');
+                bubble.className = 'erp-chat-bubble ' + who;
+                bubble.textContent = text;
+                messages.appendChild(bubble);
+                messages.scrollTop = messages.scrollHeight;
+                return bubble;
+            }
+
+            form.addEventListener('submit', async function (event) {
+                event.preventDefault();
+                const question = input.value.trim();
+                if (!question) return;
+                addBubble(question, 'user');
+                input.value = '';
+                input.disabled = true;
+                const pending = addBubble('Soch raha hoon...', 'assistant');
+                try {
+                    const response = await fetch("{% url 'erp_chat_support' %}", {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': form.querySelector('[name=csrfmiddlewaretoken]').value
+                        },
+                        body: JSON.stringify({message: question, history: history})
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.error || 'Chat request failed.');
+                    pending.textContent = data.answer;
+                    history.push({role: 'user', content: question}, {role: 'assistant', content: data.answer});
+                    if (history.length > 12) history.splice(0, history.length - 12);
+                } catch (error) {
+                    pending.textContent = error.message || 'Support abhi available nahi hai.';
+                } finally {
+                    input.disabled = false;
+                    input.focus();
+                    messages.scrollTop = messages.scrollHeight;
+                }
+            });
+        });
+    </script>
     
     {% block custom_js %}{% endblock custom_js %}
 </body>
